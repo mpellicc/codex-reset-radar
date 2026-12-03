@@ -29,10 +29,12 @@ Terms: the data must be credited with a link to codex-resets.com wherever it is 
 
 **Updates.** [Sparkle](https://sparkle-project.org) reads the appcast at
 `https://github.com/mpellicc/codex-reset-radar/releases/latest/download/appcast.xml` once a day in the
-background and when the user clicks "Check for Updates…". A newer build (by `CFBundleVersion`) is offered
-in Sparkle's standard window with its release notes; installing it replaces the app in place and
-relaunches it. Updates must carry a valid EdDSA signature for the `SUPublicEDKey` in `Info.plist`.
-Run outside the `.app` (`swift run`) there is no feed, so the updater doesn't start.
+background (when automatic checks are on) and from **Settings → Updates**. Probing for updates shows the
+result inline ("No updates available.") when up to date; when a newer build (by `CFBundleVersion`) is
+available, Sparkle's standard window offers it with its release notes, and installing it replaces the app
+in place and relaunches it. Users can also opt in to downloading and installing updates automatically while
+automatic checks are enabled. Updates must carry a valid EdDSA signature for the `SUPublicEDKey` in
+`Info.plist`. Run outside the `.app` (`swift run`) there is no feed, so the updater doesn't start.
 See [ADR 0001](docs/adr/0001-update-in-place-with-sparkle.md).
 
 ## Behaviour
@@ -64,7 +66,7 @@ Clicking the notification opens codex-resets.com, since `latest_reset` has no po
 A reminder, "Codex reset in 15 minutes", is sent the lead time before the `scheduled_for` of a
 pending reset. The lead time is a setting: 5, 15, 30 or 60 minutes, 15 by default (the text follows it,
 "Codex reset in 30 minutes"). It is kept in `UserDefaults` (`reminderLeadMinutes`; a missing or unknown
-value reads as 15) and is chosen from a picker on the Reminder row. Changing it replaces the pending
+value reads as 15) and is chosen from a picker in Settings → Notifications. Changing it replaces the pending
 reminder at once, like toggling Reminder. It is scheduled with the system (a calendar-triggered
 notification request) so it fires even if no poll happens near the time. A reschedule replaces it,
 so it fires once per `id` and `scheduled_for`. It is removed when the reset lands or is called off.
@@ -118,16 +120,32 @@ or another click on the item closes it. The panel never takes focus from the app
   and whenever `scheduled_reset` is not null. It never notifies and never changes the menu bar icon or
   countdown, which keep meaning "announced".
 - Last reset (relative) and average interval.
-- Last checked time, error if the last poll failed.
-- Launch at login toggle, then under a small "Notify me about" heading three checkboxes:
-  Announced, Reminder (with its lead time picker), Landed (see Notification switches), then the "Data from codex-resets.com"
-  link, and "Check for Updates…" with Quit.
-- The toggle reads the login item status every time the panel opens. A failed change
-  leaves the toggle at the real status and shows the error under it. When the item needs
-  approval, the toggle stays on and a hint with a button opens System Settings → General → Login Items.
-- When macOS has translocated the app (it runs from an `AppTranslocation` path, as when
-  launched straight from Downloads), a warning says to quit, move the app to Applications and
-  open it from there, and the toggle is disabled. The app only detects this; it doesn't move itself.
+- Last checked time, last updated time and error if the last poll failed, and the "Data from codex-resets.com"
+  link.
+- "Settings…" (`⌘,`) on the left and "Quit" (`⌘Q`) on the right.
+
+**Settings.** Opened from "Settings…" in the panel (which closes the panel first) or `⌘,`, in a window
+that comes to the front on the active space with four sidebar panes:
+
+- **General**:
+  - Launch at login switch. It reads the login item status whenever the pane appears or the window becomes
+    key. A failed change leaves the switch at the real status and shows the error under it. When the item
+    needs approval, the switch stays on and a hint with an "Open Login Items" button opens System Settings
+    → General → Login Items. When macOS has translocated the app (it runs from an `AppTranslocation` path,
+    as when launched straight from Downloads), a warning says to quit, move the app to Applications and
+    open it from there, and the switch is disabled.
+  - Language picker: "System Language" by default (clearing the app's `AppleLanguages` override so macOS
+    chooses from the user's preferred languages), or English, Italian, Spanish, French, German or Simplified
+    Chinese. Changing the language offers a "Relaunch Now" button so the running app restarts with the new
+    localization.
+- **Notifications**: the notifications-off warning when disabled in macOS, switches under "Notify me about"
+  for Announced, Reminder (with its lead time picker) and Landed, and an "Open Notification Settings"
+  button for sound and alert style.
+- **Updates**: switches for checking for updates automatically and downloading/installing updates
+  automatically (enabled while automatic checks are on), inline update status ("No updates available.",
+  checking, available version or failure), and "Check for Updates…".
+- **About**: app icon, name and version, developer, contact email, GitHub repository and issue tracker
+  links, credit link to codex-resets.com, and MIT license link.
 
 **Shortcuts and Siri.** One App Intent, **Get Next Codex Reset**, with the Siri phrases "When is the next
 Codex reset in Codex Reset Radar", "Get the next Codex reset from Codex Reset Radar" and "Next Codex reset in
@@ -167,4 +185,4 @@ reset status yet". A status that is stale because later polls failed is still an
 
 ## Out of scope for v1
 
-Notifying about the watch forecast, Slack, settings beyond launch at login and the notification switches.
+Notifying about the watch forecast, Slack.

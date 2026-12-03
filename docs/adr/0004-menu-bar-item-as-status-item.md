@@ -1,13 +1,17 @@
 # Menu bar item as an NSStatusItem with a layered symbol
 
-The menu bar item is an `NSStatusItem` whose button hosts a live SwiftUI view, and the panel is our
-own `NSPanel` hosting `RadarPanel`. It replaces SwiftUI's `MenuBarExtra`. The radar is a custom SF
-Symbol in `Resources/Assets.xcassets` instead of a template PNG.
+The menu bar item is an `NSStatusItem` driven through `NSStatusBarButton`'s native template `image` and
+`title`, and the panel is our own `NSPanel` hosting `RadarPanel`. It replaces SwiftUI's `MenuBarExtra`.
+The radar is a custom SF Symbol in `Resources/Assets.xcassets` (for the panel header) paired with matching
+vector template `NSImage` frames on the status bar button.
 
-`MenuBarExtra` draws its label once into a static image (the status bar button holds no view, only an
-image), so symbol effects never animate in it. The menu bar animations in #69 need the radar's parts
-to move on their own: the needle sweeping, the rings lighting from the centre. A status item that
-hosts a real view runs them, on every display.
+`MenuBarExtra` draws its label once into a static image, so symbol effects never animate in it (#69).
+Hosting an `NSHostingView` subview directly inside `NSStatusBarButton` allowed SwiftUI `.symbolEffect`
+animations, but on multi-monitor setups macOS replicates the single `NSStatusBarButton` subview layer onto
+secondary displays without applying `NSStatusBarButtonCell`'s inactive menu-bar dimming or template mask
+compositing, leaving the icon bright and visibly thicker on unfocused displays (#106). Setting native
+`button.image` (`isTemplate = true`) and monospaced-digit `button.title`—stepping template frames only while
+an event animation runs—lets AppKit dim and tint each display's menu bar natively.
 
 The symbol is a variable template (Ultralight, Regular and Black) drawn by
 `scripts/menu-bar-symbol.py`, which writes the layers and their annotations: the needle and the outer

@@ -16,8 +16,36 @@
 "Checked %@" = "Última comprobación: %@";
 "Last updated %@" = "Última actualización %@";
 "Data from codex-resets.com" = "Datos de codex-resets.com";
+"Settings…" = "Ajustes…";
 "Quit" = "Salir";
+
+/* Settings */
+"Settings" = "Ajustes";
+"General" = "General";
+"Notifications" = "Notificaciones";
+"Updates" = "Actualizaciones";
+"About" = "Acerca de";
+"Language" = "Idioma";
+"System Language" = "Idioma del sistema";
+"Restart required to apply the new language." = "Reinicia la aplicación para aplicar el nuevo idioma.";
+"Relaunch Now" = "Volver a abrir ahora";
+"Sound and alert style" = "Sonido y estilo de las alertas";
+"Check for updates automatically" = "Buscar actualizaciones automáticamente";
+"Download and install updates automatically" = "Descargar e instalar actualizaciones automáticamente";
 "Check for Updates…" = "Buscar actualizaciones…";
+"Checking for updates…" = "Buscando actualizaciones…";
+"No updates available." = "No hay actualizaciones disponibles.";
+"Version %@ is available." = "La versión %@ está disponible.";
+"Couldn't check for updates." = "No se han podido buscar actualizaciones.";
+"Updates are only available in the packaged app." = "Las actualizaciones solo están disponibles en la aplicación empaquetada.";
+"Version %@" = "Versión %@";
+"Developer" = "Desarrollador";
+"Contact" = "Contacto";
+"Repository" = "Repositorio";
+"Issues" = "Incidencias";
+"Report an Issue" = "Informar de un problema";
+"Credits" = "Créditos";
+"License" = "Licencia";
 "Running from a temporary location" = "Ejecutándose desde una ubicación temporal";
 "Quit, move Codex Reset Radar to Applications and open it from there. Launch at login is disabled until then, because it would point at a path that disappears." = "Sal, mueve Codex Reset Radar a Aplicaciones y ábrelo desde allí. Hasta entonces, la apertura al iniciar sesión está desactivada, porque apuntaría a una ruta que desaparece.";
 "Launch at login" = "Abrir al iniciar sesión";

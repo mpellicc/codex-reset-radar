@@ -6,9 +6,16 @@ import SwiftUI
 struct CodexResetRadarApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
 
-    // The menu bar item is an NSStatusItem (see MenuBarItem), so SwiftUI only needs a scene that shows nothing.
+    // The menu bar item is an NSStatusItem (see MenuBarItem) and SettingsWindowController manages
+    // the Settings window directly so it activates cleanly under LSUIElement.
     var body: some Scene {
         Settings { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button("Settings…") { appDelegate.openSettings() }
+                        .keyboardShortcut(",")
+                }
+            }
     }
 }
 
@@ -16,6 +23,7 @@ struct CodexResetRadarApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = RadarModel()
     private let updater = Updater()
+    private lazy var settingsWindow = SettingsWindowController(model: model, updater: updater)
     private var menuBarItem: MenuBarItem?
 
     override init() {
@@ -26,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        menuBarItem = MenuBarItem(model: model, updater: updater)
+        menuBarItem = MenuBarItem(model: model) { [weak self] in
+            self?.openSettings()
+        }
+    }
+
+    func openSettings() {
+        settingsWindow.open()
     }
 }
