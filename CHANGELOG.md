@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Conventional Commits](https://www.conventionalcommits.org/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.13.0](https://github.com/mpellicc/codex-reset-radar/compare/v0.12.0...v0.13.0) (2026-12-03)
+
+
+### Features
+
+* add settings window and fix multi-display menu bar dimming ([#107](https://github.com/mpellicc/codex-reset-radar/issues/107)) ([c71d055](https://github.com/mpellicc/codex-reset-radar/commit/c71d0559ef5cd9ef626cabf3516ef766e152b9b3))
+
 ## [0.12.0](https://github.com/mpellicc/codex-reset-radar/compare/v0.11.0...v0.12.0) (2026-10-24)
 
 
