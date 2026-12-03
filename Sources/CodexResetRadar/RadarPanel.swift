@@ -1,17 +1,14 @@
 import RadarCore
-import ServiceManagement
 import SwiftUI
 
 struct RadarPanel: View {
     @EnvironmentObject private var model: RadarModel
-    @EnvironmentObject private var updater: Updater
+    let openSettings: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sweeps = 0
     @State private var codexWord = SecretWord("codex")
     @State private var keyMonitor: Any?
-
-    private let isTranslocated = Translocation.isTranslocated(bundleURL: Bundle.main.bundleURL)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -146,28 +143,20 @@ struct RadarPanel: View {
             if let error = model.lastError {
                 Text(error).foregroundStyle(.red)
             }
+            Link("Data from codex-resets.com", destination: URL(string: "https://codex-resets.com")!)
+                .font(.caption)
+                .padding(.top, 2)
         }
         .font(.callout)
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if isTranslocated {
-                TranslocationWarning()
-            }
-            LaunchAtLoginToggle()
-                .disabled(isTranslocated)
-            NotificationSwitches()
-            Link("Data from codex-resets.com", destination: URL(string: "https://codex-resets.com")!)
-                .font(.caption)
-            // Its own row: next to the link, the buttons overflow the panel width, above all in Italian.
-            HStack {
-                Button("Check for Updates…") { updater.checkForUpdates() }
-                    .disabled(!updater.canCheckForUpdates)
-                Spacer()
-                Button("Quit") { NSApplication.shared.terminate(nil) }
-                    .keyboardShortcut("q")
-            }
+        HStack {
+            Button("Settings…") { openSettings() }
+                .keyboardShortcut(",")
+            Spacer()
+            Button("Quit") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
         }
     }
 }
@@ -206,7 +195,7 @@ private struct SecretWord {
 
 extension Color {
     /// Brand accent, #267CFF.
-    fileprivate static let signalBlue = Color(red: 0x26 / 255, green: 0x7C / 255, blue: 0xFF / 255)
+    static let signalBlue = Color(red: 0x26 / 255, green: 0x7C / 255, blue: 0xFF / 255)
 }
 
 /// The source's AI guess that a reset may be coming. Deliberately quieter than an announcement:
@@ -234,175 +223,5 @@ private struct WatchForecast: View {
                 .font(.caption)
         }
         .foregroundStyle(.secondary)
-    }
-}
-
-private struct TranslocationWarning: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Label("Running from a temporary location", systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
-            Text(
-                """
-                Quit, move Codex Reset Radar to Applications and open it from there. \
-                Launch at login is disabled until then, because it would point at a path that disappears.
-                """
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-}
-
-/// A setting as macOS System Settings shows it: the label on the left, a switch on the right edge.
-private struct SwitchRow<Accessory: View>: View {
-    private let title: LocalizedStringKey
-    @Binding private var isOn: Bool
-    private let accessory: Accessory
-
-    /// `accessory` sits right after the label, before the switch.
-    init(_ title: LocalizedStringKey, isOn: Binding<Bool>, @ViewBuilder accessory: () -> Accessory) {
-        self.title = title
-        _isOn = isOn
-        self.accessory = accessory()
-    }
-
-    var body: some View {
-        Toggle(isOn: $isOn) {
-            HStack {
-                Text(title)
-                accessory
-                Spacer(minLength: 0)
-            }
-        }
-        .toggleStyle(.switch)
-        // System Settings uses the mini switch; the regular one dwarfs the panel's text.
-        .controlSize(.mini)
-    }
-}
-
-extension SwitchRow where Accessory == EmptyView {
-    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
-        self.init(title, isOn: isOn) { EmptyView() }
-    }
-}
-
-private struct LaunchAtLoginToggle: View {
-    @State private var state = Self.currentState()
-    @State private var failure: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // The binding reads the service state, so a failed change has nothing to revert and
-            // no change handler can call register/unregister a second time.
-            SwitchRow("Launch at login", isOn: Binding(get: { state.isOn }, set: { setEnabled($0) }))
-            if let hint = state.approvalHint {
-                Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
-                    .font(.caption)
-            }
-            if let failure {
-                Text(failure)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .onAppear(perform: refresh)
-        // The panel view can outlive the window, so onAppear alone may miss later openings.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            refresh()
-        }
-    }
-
-    private static func currentState() -> LoginItemToggleState {
-        LoginItemToggleState(status: LoginItemStatus(SMAppService.mainApp.status))
-    }
-
-    private func refresh() {
-        state = Self.currentState()
-        failure = nil
-    }
-
-    private func setEnabled(_ wanted: Bool) {
-        do {
-            if wanted {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            failure = nil
-        } catch {
-            let reason = error.localizedDescription
-            failure =
-                wanted
-                ? String(localized: "Couldn't enable launch at login: \(reason)")
-                : String(localized: "Couldn't disable launch at login: \(reason)")
-        }
-        state = Self.currentState()
-    }
-}
-
-/// One checkbox per kind of notification, applied as soon as it is clicked.
-private struct NotificationSwitches: View {
-    @EnvironmentObject private var model: RadarModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Notify me about")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            SwitchRow("Announced", isOn: binding(\.announced))
-            SwitchRow("Reminder", isOn: binding(\.reminder)) {
-                Picker("Reminder lead time", selection: leadTime) {
-                    ForEach(ReminderLeadTime.allCases, id: \.self) { lead in
-                        Text("\(lead.rawValue) min").tag(lead)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
-                .controlSize(.small)
-                .disabled(!model.notificationPreferences.reminder)
-            }
-            SwitchRow("Landed", isOn: binding(\.landed))
-        }
-    }
-
-    private var leadTime: Binding<ReminderLeadTime> {
-        Binding(
-            get: { model.notificationPreferences.reminderLeadTime },
-            set: { lead in
-                var preferences = model.notificationPreferences
-                preferences.reminderLeadTime = lead
-                model.setNotificationPreferences(preferences)
-            })
-    }
-
-    private func binding(_ kind: WritableKeyPath<NotificationPreferences, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { model.notificationPreferences[keyPath: kind] },
-            set: { wanted in
-                var preferences = model.notificationPreferences
-                preferences[keyPath: kind] = wanted
-                model.setNotificationPreferences(preferences)
-            })
-    }
-}
-
-extension LoginItemStatus {
-    fileprivate init(_ status: SMAppService.Status) {
-        switch status {
-        case .enabled: self = .enabled
-        case .requiresApproval: self = .requiresApproval
-        case .notFound: self = .notFound
-        case .notRegistered: self = .notRegistered
-        @unknown default: self = .notRegistered
-        }
     }
 }

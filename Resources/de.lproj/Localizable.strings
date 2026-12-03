@@ -16,8 +16,36 @@
 "Checked %@" = "Geprüft um %@";
 "Last updated %@" = "Zuletzt aktualisiert %@";
 "Data from codex-resets.com" = "Daten von codex-resets.com";
+"Settings…" = "Einstellungen …";
 "Quit" = "Beenden";
+
+/* Settings */
+"Settings" = "Einstellungen";
+"General" = "Allgemein";
+"Notifications" = "Mitteilungen";
+"Updates" = "Updates";
+"About" = "Info";
+"Language" = "Sprache";
+"System Language" = "Systemsprache";
+"Restart required to apply the new language." = "Starte die App neu, um die neue Sprache anzuwenden.";
+"Relaunch Now" = "Jetzt neu öffnen";
+"Sound and alert style" = "Ton und Hinweisstil";
+"Check for updates automatically" = "Automatisch nach Updates suchen";
+"Download and install updates automatically" = "Updates automatisch laden und installieren";
 "Check for Updates…" = "Nach Updates suchen …";
+"Checking for updates…" = "Nach Updates wird gesucht …";
+"No updates available." = "Keine Updates verfügbar.";
+"Version %@ is available." = "Version %@ ist verfügbar.";
+"Couldn't check for updates." = "Updates konnten nicht geprüft werden.";
+"Updates are only available in the packaged app." = "Updates sind nur in der gepackten App verfügbar.";
+"Version %@" = "Version %@";
+"Developer" = "Entwickler";
+"Contact" = "Kontakt";
+"Repository" = "Repository";
+"Issues" = "Probleme";
+"Report an Issue" = "Problem melden";
+"Credits" = "Credits";
+"License" = "Lizenz";
 "Running from a temporary location" = "Wird von einem temporären Ort ausgeführt";
 "Quit, move Codex Reset Radar to Applications and open it from there. Launch at login is disabled until then, because it would point at a path that disappears." = "Beende die App, bewege Codex Reset Radar in den Ordner „Programme“ und öffne die App dort. Bis dahin ist „Bei der Anmeldung öffnen“ deaktiviert, da es auf einen Pfad verweisen würde, der verschwindet.";
 "Launch at login" = "Bei der Anmeldung öffnen";

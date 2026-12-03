@@ -29,12 +29,12 @@ Or by hand:
 3. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to
    "Codex Reset Radar", then confirm. You only do this once.
 4. Allow notifications when asked.
-5. Click the radar icon in the menu bar and turn on **Launch at login**.
+5. Click the radar icon in the menu bar, open **Settings…**, and turn on **Launch at login**.
 
 Requires macOS 15 or later.
 
-The app keeps itself up to date: it checks once a day, or when you click **Check for Updates…** in the
-panel, and installs new versions in place without another "Open Anyway". Versions 0.7.0 and older
+The app keeps itself up to date: it checks once a day, or from **Settings → Updates** (where you can also
+turn on automatic installation), and installs new versions in place without another "Open Anyway". Versions 0.7.0 and older
 can't do this, so update from those once by hand.
 
 ## What it does
@@ -45,9 +45,9 @@ can't do this, so update from those once by hand.
 - Animates the radar when checking, when a reset is near and when it lands. Respects Reduce Motion and provides descriptive VoiceOver labels.
 - Shows a slashed antenna after two consecutive failed checks, with the error in the panel.
 - Shows the source's AI watch forecast when no reset is announced and the forecast hasn't expired. Forecasts never send notifications or change the menu bar countdown.
-- Lets you turn announced, reminder and landed notifications on or off separately, from the panel, and choose how long before a reset the reminder comes (5, 15, 30 or 60 minutes; 15 by default).
-- Notification sound follows macOS: use the per-app "Play sound for notifications" switch in System Settings → Notifications → Codex Reset Radar (the panel's "Open Notification Settings" button takes you there).
-- Speaks your macOS language: English, Italian, Spanish, French, German or Simplified Chinese, falling back to English. Dates and times follow the same language; announcement posts and forecast text stay in their original wording.
+- Lets you turn announced, reminder and landed notifications on or off separately in **Settings**, and choose how long before a reset the reminder comes (5, 15, 30 or 60 minutes; 15 by default).
+- Notification sound follows macOS: use the per-app "Play sound for notifications" switch in System Settings → Notifications → Codex Reset Radar (the **Open Notification Settings** button in Settings takes you there).
+- Speaks your macOS language by default—English, Italian, Spanish, French, German or Simplified Chinese, falling back to English—or lets you pick a language in **Settings**. Dates and times follow the same language; announcement posts and forecast text stay in their original wording.
 
 On first launch, an already-announced reset with a future date sends a notification right away.
 The latest reset that already landed is treated as history and doesn't notify.

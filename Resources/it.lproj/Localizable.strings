@@ -16,8 +16,36 @@
 "Checked %@" = "Controllato alle %@";
 "Last updated %@" = "Ultimo aggiornamento %@";
 "Data from codex-resets.com" = "Dati da codex-resets.com";
+"Settings…" = "Impostazioni…";
 "Quit" = "Esci";
+
+/* Settings */
+"Settings" = "Impostazioni";
+"General" = "Generali";
+"Notifications" = "Notifiche";
+"Updates" = "Aggiornamenti";
+"About" = "Informazioni";
+"Language" = "Lingua";
+"System Language" = "Lingua di sistema";
+"Restart required to apply the new language." = "Riavvia l'app per applicare la nuova lingua.";
+"Relaunch Now" = "Riapri ora";
+"Sound and alert style" = "Suono e stile avvisi";
+"Check for updates automatically" = "Controlla automaticamente gli aggiornamenti";
+"Download and install updates automatically" = "Scarica e installa automaticamente gli aggiornamenti";
 "Check for Updates…" = "Controlla aggiornamenti…";
+"Checking for updates…" = "Controllo aggiornamenti in corso…";
+"No updates available." = "Nessun aggiornamento disponibile.";
+"Version %@ is available." = "È disponibile la versione %@.";
+"Couldn't check for updates." = "Impossibile controllare gli aggiornamenti.";
+"Updates are only available in the packaged app." = "Gli aggiornamenti sono disponibili solo nell'app pacchettizzata.";
+"Version %@" = "Versione %@";
+"Developer" = "Sviluppatore";
+"Contact" = "Contatti";
+"Repository" = "Repository";
+"Issues" = "Segnalazioni";
+"Report an Issue" = "Segnala un problema";
+"Credits" = "Crediti";
+"License" = "Licenza";
 "Running from a temporary location" = "In esecuzione da una posizione temporanea";
 "Quit, move Codex Reset Radar to Applications and open it from there. Launch at login is disabled until then, because it would point at a path that disappears." = "Esci, sposta Codex Reset Radar in Applicazioni e riaprilo da lì. Fino ad allora l'apertura al login è disattivata, perché punterebbe a un percorso che scompare.";
 "Launch at login" = "Apri al login";

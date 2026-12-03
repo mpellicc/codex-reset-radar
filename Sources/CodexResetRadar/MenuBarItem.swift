@@ -5,52 +5,288 @@ import SwiftUI
 
 /// The menu bar item and the panel it opens.
 ///
-/// It is an NSStatusItem hosting a live SwiftUI view, not a `MenuBarExtra`: a `MenuBarExtra` label is
-/// drawn once into a static image, so symbol effects on the radar never animate (ADR 0004).
+/// Renders strictly through `NSStatusBarButton`'s native template `image` and `title` (never a hosted
+/// subview), so macOS dims the item on unfocused displays and keeps crisp stroke weight across all
+/// monitors, while stepping template frames during event animations (ADR 0004, #106).
 @MainActor
 final class MenuBarItem: NSObject {
+    private enum TransientAnimation {
+        case sweep(startedAt: TimeInterval)
+        case bounce(startedAt: TimeInterval)
+    }
+
     private let model: RadarModel
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let label: NSHostingView<MenuBarLabel>
     private let panel: MenuBarPanel
     private var cancellable: AnyCancellable?
+    private var accessibilityObserver: NSObjectProtocol?
+    private var updateScheduled = false
 
-    init(model: RadarModel, updater: Updater) {
+    private var wasRefreshing = false
+    private var lastSeenLatestID: String?
+    private var transient: TransientAnimation?
+    private var transientTimer: Timer?
+
+    private var imminentStep = 0
+    private var imminentTimer: Timer?
+
+    private var hourglassCycleStart: TimeInterval?
+    private var hourglassTimer: Timer?
+    private var hourglassAngle: Double = 0
+
+    init(model: RadarModel, openSettings: @escaping @MainActor () -> Void) {
         self.model = model
-        label = NSHostingView(rootView: MenuBarLabel(model: model))
+        var closePanel: (() -> Void)?
         panel = MenuBarPanel(
-            content: RadarPanel()
-                .environmentObject(model)
-                .environmentObject(updater))
+            content: RadarPanel(openSettings: {
+                closePanel?()
+                openSettings()
+            })
+            .environmentObject(model))
+        closePanel = { [weak panel] in panel?.close() }
         super.init()
 
         guard let button = item.button else { return }
-        label.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-        ])
+        let fontSize = NSFont.menuBarFont(ofSize: 0).pointSize
+        button.font = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .regular)
+        button.imageHugsTitle = true
         button.target = self
         button.action = #selector(toggle)
         // Open on press, as menus do, not on release.
         button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         panel.onClose = { [weak self] in self?.item.button?.highlight(false) }
 
-        // The label's width follows the countdown, and VoiceOver reads the button, not the hosted view.
         cancellable = model.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.update() }
+            self?.scheduleUpdate()
         }
+        accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.update() }
+        }
+
+        lastSeenLatestID = model.status?.latestReset?.id
+        wasRefreshing = model.isRefreshing
         update()
     }
 
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    private func scheduleUpdate() {
+        guard !updateScheduled else { return }
+        updateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            updateScheduled = false
+            update()
+        }
+    }
+
     private func update() {
-        label.layoutSubtreeIfNeeded()
-        item.length = max(NSStatusBar.system.thickness, label.fittingSize.width + 2 * Self.padding)
-        item.button?.setAccessibilityLabel(
+        let currentLatestID = model.status?.latestReset?.id
+        let landed = MenuBarAnimation.didLand(previousID: lastSeenLatestID, currentID: currentLatestID)
+        if currentLatestID != nil {
+            lastSeenLatestID = currentLatestID
+        }
+
+        let startedRefresh = model.isRefreshing && !wasRefreshing
+        wasRefreshing = model.isRefreshing
+
+        if reduceMotion || model.isOffline {
+            stopTransient()
+        } else if landed {
+            startTransient(.bounce(startedAt: ProcessInfo.processInfo.systemUptime))
+        } else if startedRefresh, transient == nil {
+            startTransient(.sweep(startedAt: ProcessInfo.processInfo.systemUptime))
+        }
+
+        let phase = MenuBarPhase(
+            pending: model.pending, now: model.now, leadTime: model.notificationPreferences.reminderLeadTime)
+        syncContinuousTimers(for: phase)
+        render(phase: phase)
+    }
+
+    // MARK: - Animations
+
+    private func startTransient(_ animation: TransientAnimation) {
+        transient = animation
+        guard transientTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.stepTransient() }
+        }
+        transientTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopTransient() {
+        transientTimer?.invalidate()
+        transientTimer = nil
+        transient = nil
+    }
+
+    private func stepTransient() {
+        guard let transient else {
+            stopTransient()
+            return
+        }
+        if reduceMotion || model.isOffline {
+            stopTransient()
+            update()
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        switch transient {
+        case .sweep(let startedAt) where now - startedAt >= MenuBarAnimation.sweepDuration:
+            stopTransient()
+        case .bounce(let startedAt) where now - startedAt >= MenuBarAnimation.bounceDuration:
+            stopTransient()
+        default:
+            break
+        }
+        let phase = MenuBarPhase(
+            pending: model.pending, now: model.now, leadTime: model.notificationPreferences.reminderLeadTime)
+        render(phase: phase)
+    }
+
+    private func syncContinuousTimers(for phase: MenuBarPhase) {
+        let shouldPulseImminent = phase == .imminent && !model.isOffline && !reduceMotion
+        if shouldPulseImminent {
+            if imminentTimer == nil {
+                imminentStep = 0
+                let timer = Timer(timeInterval: MenuBarAnimation.imminentStepDuration, repeats: true) {
+                    [weak self] _ in
+                    Task { @MainActor in self?.stepImminent() }
+                }
+                imminentTimer = timer
+                RunLoop.main.add(timer, forMode: .common)
+            }
+        } else if imminentTimer != nil {
+            imminentTimer?.invalidate()
+            imminentTimer = nil
+            imminentStep = 0
+        }
+
+        let shouldTurnHourglass = phase == .pastDue && !reduceMotion
+        if shouldTurnHourglass {
+            if hourglassCycleStart == nil {
+                hourglassCycleStart = ProcessInfo.processInfo.systemUptime
+                hourglassAngle = 0
+                scheduleHourglassTick()
+            }
+        } else if hourglassCycleStart != nil {
+            hourglassTimer?.invalidate()
+            hourglassTimer = nil
+            hourglassCycleStart = nil
+            hourglassAngle = 0
+        }
+    }
+
+    private func stepImminent() {
+        imminentStep = (imminentStep + 1) % 4
+        guard transient == nil else { return }
+        let phase = MenuBarPhase(
+            pending: model.pending, now: model.now, leadTime: model.notificationPreferences.reminderLeadTime)
+        render(phase: phase)
+    }
+
+    private func scheduleHourglassTick() {
+        hourglassTimer?.invalidate()
+        guard let start = hourglassCycleStart else { return }
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        let cycle = MenuBarAnimation.hourglassRestDuration + MenuBarAnimation.hourglassTurnDuration
+        let local = elapsed.truncatingRemainder(dividingBy: cycle)
+        // Sleep through the rest phase and only tick at 30 fps during the 0.5 s turn.
+        let delay =
+            local < MenuBarAnimation.hourglassRestDuration
+            ? (MenuBarAnimation.hourglassRestDuration - local)
+            : (1.0 / 30.0)
+        let timer = Timer(timeInterval: max(delay, 1.0 / 60.0), repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.stepHourglass() }
+        }
+        hourglassTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stepHourglass() {
+        guard let start = hourglassCycleStart, !reduceMotion else {
+            hourglassTimer?.invalidate()
+            hourglassTimer = nil
+            hourglassCycleStart = nil
+            hourglassAngle = 0
+            return
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        hourglassAngle = MenuBarAnimation.hourglassAngle(elapsed: elapsed)
+        let phase = MenuBarPhase(
+            pending: model.pending, now: model.now, leadTime: model.notificationPreferences.reminderLeadTime)
+        render(phase: phase)
+        if phase == .pastDue && !reduceMotion {
+            scheduleHourglassTick()
+        }
+    }
+
+    // MARK: - Rendering
+
+    private func render(phase: MenuBarPhase) {
+        guard let button = item.button else { return }
+
+        let leading = currentLeadingIcon(for: phase)
+        switch phase {
+        case .quiet:
+            button.title = ""
+            button.imagePosition = .imageOnly
+            button.image = leading
+        case .counting, .imminent:
+            if let when = model.pending?.scheduledFor {
+                button.title = Format.countdown(to: when, from: model.now)
+                button.imagePosition = .imageLeading
+                button.image = leading
+            } else {
+                button.title = ""
+                button.imagePosition = .imageOnly
+                button.image = leading
+            }
+        case .pastDue:
+            if reduceMotion {
+                button.title = String(localized: "Now")
+                button.imagePosition = .imageLeading
+                button.image = leading
+            } else {
+                button.title = ""
+                button.imagePosition = .imageOnly
+                button.image = MenuBarIcons.combinedWithHourglass(leading: leading, hourglassAngle: hourglassAngle)
+            }
+        }
+
+        button.setAccessibilityLabel(
             VoiceOverLabel.menuBar(
                 loaded: model.status != nil, pending: model.pending, isOffline: model.isOffline, now: model.now))
     }
+
+    private func currentLeadingIcon(for phase: MenuBarPhase) -> NSImage {
+        if model.isOffline {
+            return MenuBarIcons.offline
+        }
+        if let transient {
+            let now = ProcessInfo.processInfo.systemUptime
+            switch transient {
+            case .sweep(let startedAt):
+                let progress = (now - startedAt) / MenuBarAnimation.sweepDuration
+                return MenuBarIcons.radar(sweepAngle: MenuBarAnimation.sweepAngle(progress: progress))
+            case .bounce(let startedAt):
+                let progress = (now - startedAt) / MenuBarAnimation.bounceDuration
+                return MenuBarIcons.radar(scale: MenuBarAnimation.bounceScale(progress: progress))
+            }
+        }
+        if phase == .imminent && !reduceMotion {
+            return MenuBarIcons.radar(opacities: MenuBarAnimation.imminentOpacities(step: imminentStep))
+        }
+        return MenuBarIcons.staticRadar
+    }
+
+    // MARK: - Panel
 
     @objc private func toggle() {
         if panel.isVisible {
@@ -71,77 +307,120 @@ final class MenuBarItem: NSObject {
         return button.convert(button.bounds, to: nil)
             .offsetBy(dx: (clicked ?? window).frame.minX, dy: (clicked ?? window).frame.minY)
     }
-
-    /// Keep the countdown compact; icon-only items retain a square hit area.
-    private static let padding: CGFloat = 1
 }
 
-/// The radar, and the countdown while a dated reset is pending.
-///
-/// It moves on events only: one needle sweep per poll, the rings lighting up from the centre while
-/// the reset is within the reminder lead time, an hourglass once it is past due, and one bounce when
-/// it lands. Under Reduce Motion nothing moves, and "Now" stands in for the hourglass.
-struct MenuBarLabel: View {
-    @ObservedObject var model: RadarModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var sweeps = 0
-    @State private var landings = 0
-
-    var body: some View {
-        let phase = MenuBarPhase(
-            pending: model.pending, now: model.now, leadTime: model.notificationPreferences.reminderLeadTime)
-        HStack(spacing: 4) {
-            if model.isOffline {
-                Image(systemName: "antenna.radiowaves.left.and.right.slash")
-            } else {
-                radar(phase)
-            }
-            switch phase {
-            case .quiet:
-                EmptyView()
-            case .counting, .imminent:
-                if let when = model.pending?.scheduledFor {
-                    // Fixed-width digits, so the item doesn't change width as the minutes go by.
-                    Text(Format.countdown(to: when, from: model.now)).monospacedDigit()
-                }
-            case .pastDue:
-                if reduceMotion {
-                    Text("Now")
-                } else {
-                    Image(systemName: "hourglass")
-                        .symbolEffect(.rotate, options: .repeat(.periodic(delay: 1.5)))
-                }
-            }
-        }
-        .font(.system(size: NSFont.menuBarFont(ofSize: 0).pointSize))
-        .fixedSize()
-        // The status item's button carries the VoiceOver label.
-        .accessibilityHidden(true)
-        .onChange(of: model.isRefreshing) { _, refreshing in
-            if refreshing { sweeps += 1 }
-        }
-        // The first status only tells us what already landed; a later change is a new landing.
-        .onChange(of: model.status?.latestReset?.id) { old, new in
-            if old != nil, new != old { landings += 1 }
-        }
-    }
-
-    @ViewBuilder private func radar(_ phase: MenuBarPhase) -> some View {
-        if reduceMotion {
-            Self.radar
-        } else {
-            Self.radar
-                .symbolEffect(.rotate.byLayer, options: .speed(1.4), value: sweeps)
-                .symbolEffect(.bounce, value: landings)
-                .symbolEffect(
-                    .variableColor.iterative, options: .repeat(.continuous).speed(0.5), isActive: phase == .imminent)
-        }
-    }
-
+/// Shared radar symbol for SwiftUI views inside the panel header.
+enum MenuBarLabel {
     // The custom symbol is compiled into the built .app only; `swift run` falls back to an SF Symbol.
     static let radar: Image =
         NSImage(symbolName: "RadarMenuBar", bundle: .main, variableValue: 1) != nil
         ? Image("RadarMenuBar") : Image(systemName: "dot.radiowaves.left.and.right")
+}
+
+/// Resolution-independent template `NSImage`s for `NSStatusBarButton`.
+///
+/// Every returned image has `isTemplate = true` and draws pure black-with-alpha masks, so AppKit
+/// applies active/inactive menu bar vibrancy and dimming per display on multi-monitor setups.
+@MainActor
+private enum MenuBarIcons {
+    private static let canvasSize = NSSize(width: 18, height: 19)
+    private static let symbolConfig = NSImage.SymbolConfiguration(
+        pointSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
+
+    static let staticRadar: NSImage = radar()
+
+    static let offline: NSImage = {
+        let image =
+            NSImage(
+                systemSymbolName: "antenna.radiowaves.left.and.right.slash",
+                accessibilityDescription: nil)?.withSymbolConfiguration(symbolConfig)
+            ?? radar()
+        image.isTemplate = true
+        return image
+    }()
+
+    private static let hourglass: NSImage = {
+        let image =
+            NSImage(systemSymbolName: "hourglass", accessibilityDescription: nil)?
+            .withSymbolConfiguration(symbolConfig)
+            ?? NSImage(size: NSSize(width: 13, height: 16))
+        image.isTemplate = true
+        return image
+    }()
+
+    /// Draws the radar matching the geometry of `scripts/menu-bar-symbol.py` (Regular weight).
+    static func radar(
+        sweepAngle: Double = 0,
+        scale: Double = 1,
+        opacities: MenuBarAnimation.RingOpacities = .full
+    ) -> NSImage {
+        let image = NSImage(size: canvasSize, flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let u: CGFloat = 14.2 / 31.0
+            let halfGap: CGFloat = acos((256.0 + 196.0 - 37.21) / (2.0 * 16.0 * 14.0))
+            let theta = CGFloat((.pi / 4.0) - sweepAngle)
+
+            ctx.saveGState()
+            ctx.translateBy(x: 9.0, y: 9.5)
+            ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+
+            ctx.setFillColor(NSColor.black.withAlphaComponent(opacities.dot).cgColor)
+            ctx.fillEllipse(in: CGRect(x: -3.5 * u, y: -3.5 * u, width: 7.0 * u, height: 7.0 * u))
+
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(opacities.inner).cgColor)
+            ctx.setLineWidth(3.0 * u)
+            ctx.strokeEllipse(in: CGRect(x: -8.0 * u, y: -8.0 * u, width: 16.0 * u, height: 16.0 * u))
+
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(opacities.outer).cgColor)
+            ctx.setLineWidth(3.0 * u)
+            ctx.setLineCap(.butt)
+            ctx.addArc(
+                center: .zero, radius: 14.0 * u,
+                startAngle: theta + halfGap, endAngle: theta - halfGap + 2.0 * .pi,
+                clockwise: false)
+            ctx.strokePath()
+
+            ctx.saveGState()
+            ctx.rotate(by: theta)
+            ctx.setFillColor(NSColor.black.withAlphaComponent(opacities.needle).cgColor)
+            let needle = CGMutablePath()
+            needle.addRect(CGRect(x: 0, y: -1.1 * u, width: 16.0 * u, height: 2.2 * u))
+            needle.addEllipse(in: CGRect(x: 16.0 * u - 3.5 * u, y: -3.5 * u, width: 7.0 * u, height: 7.0 * u))
+            ctx.addPath(needle)
+            ctx.fillPath(using: .winding)
+            ctx.restoreGState()
+
+            ctx.restoreGState()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    static func combinedWithHourglass(leading: NSImage, hourglassAngle: Double) -> NSImage {
+        let gap: CGFloat = 3
+        let hgSize = hourglass.size
+        let total = NSSize(
+            width: leading.size.width + gap + hgSize.width,
+            height: max(leading.size.height, hgSize.height))
+        let image = NSImage(size: total, flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            leading.draw(
+                in: NSRect(
+                    x: 0, y: (total.height - leading.size.height) / 2,
+                    width: leading.size.width, height: leading.size.height))
+
+            ctx.saveGState()
+            ctx.translateBy(x: leading.size.width + gap + hgSize.width / 2, y: total.height / 2)
+            ctx.rotate(by: CGFloat(-hourglassAngle))
+            hourglass.draw(
+                in: NSRect(x: -hgSize.width / 2, y: -hgSize.height / 2, width: hgSize.width, height: hgSize.height))
+            ctx.restoreGState()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 }
 
 /// The panel under the menu bar item. It floats without activating the app, so the app the user is

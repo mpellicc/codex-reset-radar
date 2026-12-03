@@ -16,8 +16,36 @@
 "Checked %@" = "Vérifié à %@";
 "Last updated %@" = "Dernière mise à jour %@";
 "Data from codex-resets.com" = "Données de codex-resets.com";
+"Settings…" = "Réglages…";
 "Quit" = "Quitter";
+
+/* Settings */
+"Settings" = "Réglages";
+"General" = "Général";
+"Notifications" = "Notifications";
+"Updates" = "Mises à jour";
+"About" = "À propos";
+"Language" = "Langue";
+"System Language" = "Langue du système";
+"Restart required to apply the new language." = "Relancez l’application pour appliquer la nouvelle langue.";
+"Relaunch Now" = "Relancer maintenant";
+"Sound and alert style" = "Son et style d’alerte";
+"Check for updates automatically" = "Rechercher automatiquement les mises à jour";
+"Download and install updates automatically" = "Télécharger et installer automatiquement les mises à jour";
 "Check for Updates…" = "Rechercher les mises à jour…";
+"Checking for updates…" = "Recherche de mises à jour…";
+"No updates available." = "Aucune mise à jour disponible.";
+"Version %@ is available." = "La version %@ est disponible.";
+"Couldn't check for updates." = "Impossible de rechercher les mises à jour.";
+"Updates are only available in the packaged app." = "Les mises à jour ne sont disponibles que dans l’application empaquetée.";
+"Version %@" = "Version %@";
+"Developer" = "Développeur";
+"Contact" = "Contact";
+"Repository" = "Dépôt";
+"Issues" = "Signalements";
+"Report an Issue" = "Signaler un problème";
+"Credits" = "Crédits";
+"License" = "Licence";
 "Running from a temporary location" = "Exécution depuis un emplacement temporaire";
 "Quit, move Codex Reset Radar to Applications and open it from there. Launch at login is disabled until then, because it would point at a path that disappears." = "Quittez, déplacez Codex Reset Radar dans Applications et ouvrez-le depuis cet endroit. D’ici là, l’ouverture à la connexion est désactivée, car elle pointerait vers un chemin qui disparaît.";
 "Launch at login" = "Ouvrir à la connexion";
